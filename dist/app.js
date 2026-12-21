@@ -139,9 +139,9 @@ function home() {
           t("Inclusive Assessments", "ಎಲ್ಲ ಕಲಿಯುವವರಿಗೂ", "सभी शिक्षार्थियों के लिए"), " ",
           h("span", { class: "hero-accent" }, t("For All Learners", "ಸಮಾವೇಶಿ ಮೌಲ್ಯಮಾಪನಗಳು", "समावेशी आकलन"))),
         h("p", { class: "hero-intro" }, t(
-          "Create multilingual tests, run timed or untimed attempts, and download results in one place.",
-          "ಬಹುಭಾಷಾ ಪರೀಕ್ಷೆಗಳನ್ನು ರಚಿಸಿ, ಸಮಯ ಮಿತಿಯೊಂದಿಗೆ ಅಥವಾ ಸಮಯ ಮಿತಿಯಿಲ್ಲದೆ ನಡೆಸಿ, ಫಲಿತಾಂಶಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ.",
-          "बहुभाषी परीक्षाएँ बनाएँ, समय सीमा के साथ या बिना परीक्षा चलाएँ, और परिणाम डाउनलोड करें।")),
+          "Create multilingual tests, run timed assessments, and download results in one place.",
+          "ಬಹುಭಾಷಾ ಪರೀಕ್ಷೆಗಳನ್ನು ರಚಿಸಿ, ಸಮಯ ಮಿತಿಯೊಂದಿಗೆ ಮೌಲ್ಯಮಾಪನಗಳನ್ನು ನಡೆಸಿ, ಫಲಿತಾಂಶಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ.",
+          "बहुभाषी परीक्षाएँ बनाएँ, समयबद्ध आकलन चलाएँ, और परिणाम डाउनलोड करें।")),
         h("div", { class: "hero-actions" },
           link(t("Find a test", "ಪರೀಕ್ಷೆ ಹುಡುಕಿ", "परीक्षा खोजें"), "/takers", "primary"),
           link(t("Manage tests", "ಪರೀಕ್ಷೆಗಳನ್ನು ನಿರ್ವಹಿಸಿ", "परीक्षाएँ प्रबंधित करें"), "/admin"))),
@@ -159,9 +159,9 @@ function home() {
           "परीक्षाएँ बनाएँ और संपादित करें, उत्तर कुंजी तय करें, तैयार होने पर प्रकाशित करें और जमा उत्तर निर्यात करें।"),
         t("Open admin dashboard", "ನಿರ್ವಾಹಕ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ತೆರೆಯಿರಿ", "प्रशासक डैशबोर्ड खोलें"), "/admin"),
         pathway("✓", testers, t(
-          "Browse live tests, choose a language and timing option, and submit your answers.",
-          "ಸಕ್ರಿಯ ಪರೀಕ್ಷೆಗಳನ್ನು ನೋಡಿ, ಭಾಷೆ ಮತ್ತು ಸಮಯದ ಆಯ್ಕೆ ಆರಿಸಿ, ನಿಮ್ಮ ಉತ್ತರಗಳನ್ನು ಸಲ್ಲಿಸಿ.",
-          "उपलब्ध परीक्षाएँ देखें, भाषा और समय का विकल्प चुनें और अपने उत्तर जमा करें।"),
+          "Browse live tests, choose a language, and submit your answers.",
+          "ಸಕ್ರಿಯ ಪರೀಕ್ಷೆಗಳನ್ನು ನೋಡಿ, ಭಾಷೆಯನ್ನು ಆರಿಸಿ, ನಿಮ್ಮ ಉತ್ತರಗಳನ್ನು ಸಲ್ಲಿಸಿ.",
+          "उपलब्ध परीक्षाएँ देखें, भाषा चुनें और अपने उत्तर जमा करें।"),
         t("Browse live tests", "ಸಕ್ರಿಯ ಪರೀಕ್ಷೆಗಳನ್ನು ನೋಡಿ", "उपलब्ध परीक्षाएँ देखें"), "/takers"))));
 }
 
@@ -174,7 +174,7 @@ async function liveTests(id) {
   }
   const resume = taker.currentRecord();
   return h("div", { class: "stack" }, heading(t("Live tests", "ಸಕ್ರಿಯ ಪರೀಕ್ಷೆಗಳು", "उपलब्ध परीक्षाएँ"),
-    t("Choose a test to see its details and timing options.", "ವಿವರಗಳು ಮತ್ತು ಸಮಯದ ಆಯ್ಕೆಗಳನ್ನು ನೋಡಲು ಪರೀಕ್ಷೆ ಆರಿಸಿ.", "विवरण और समय के विकल्प देखने के लिए परीक्षा चुनें।")),
+    t("Choose a test to see its details.", "ವಿವರಗಳನ್ನು ನೋಡಲು ಪರೀಕ್ಷೆ ಆರಿಸಿ.", "विवरण देखने के लिए परीक्षा चुनें।")),
     resume && h("div", { class: "panel row" }, link(t("Open your attempt", "ನಿಮ್ಮ ಪ್ರಯತ್ನವನ್ನು ತೆರೆಯಿರಿ", "अपना प्रयास खोलें"), `/attempt/${resume.id}`)),
     tests.length ? h("div", { class: "cards" }, tests.map(quiz =>
       h("article", { class: "panel quiz-card stack" }, h("h2", {}, localized(quiz.title)),
@@ -225,7 +225,7 @@ async function dashboard() {
   const tests = await adminRpc("quiz_admin_list");
   const total = tests.reduce((sum, quiz) => sum + Number(quiz.submission_count), 0);
   const live = tests.filter(quiz => quiz.status === "live").length;
-  const stat = (value, label) => h("div", { class: "panel stat" }, h("strong", {}, value), h("span", {}, label));
+  const stat = (value, label) => h("div", { class: "panel stat" }, h("strong", {}, value), " ", h("span", {}, label));
   return h("div", { class: "stack" },
     heading(t("Test Admins", "ಪರೀಕ್ಷಾ ನಿರ್ವಾಹಕರು", "परीक्षा प्रशासक"),
       t("Build tests, control when they are live, and download submissions.",

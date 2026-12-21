@@ -1,3 +1,5 @@
+import { QUIZ_DURATION_MINUTES } from './api.js';
+
 const languages = { en: 'English', kn: 'ಕನ್ನಡ', hi: 'हिन्दी' };
 const choiceTypes = new Set(['radio', 'checkbox']);
 
@@ -24,7 +26,7 @@ function makeQuestion() {
 
 function makeQuiz() {
   return {
-    title: { en: '' }, description: { en: '' }, language: 'none', duration_minutes: 20,
+    title: { en: '' }, description: { en: '' }, language: 'none', duration_minutes: QUIZ_DURATION_MINUTES,
     status: 'draft', questions: [],
   };
 }
@@ -131,9 +133,12 @@ export function renderEditor({ quiz, save, onCancel, t }) {
         ...localizedFields('quiz-title', t('Test title', 'ಪರೀಕ್ಷೆಯ ಶೀರ್ಷಿಕೆ', 'परीक्षा का शीर्षक'), state.title, { max: 160, required: true }),
         ...localizedFields('quiz-description', t('Description', 'ವಿವರಣೆ', 'विवरण'), state.description, { max: 4000, multiline: true, rows: 3 }),
         element('div', { class: 'fields' },
-          field(t('Time limit in minutes', 'ಸಮಯ ಮಿತಿ (ನಿಮಿಷಗಳಲ್ಲಿ)', 'समय सीमा (मिनटों में)'),
-            numberControl('quiz-duration', state.duration_minutes, value => { state.duration_minutes = value; }, { min: 1, max: 600 }),
-            t('Test takers can choose extra time or turn off the time limit before starting.', 'ಪರೀಕ್ಷಾರ್ಥಿಗಳು ಪ್ರಾರಂಭಿಸುವ ಮೊದಲು ಹೆಚ್ಚುವರಿ ಸಮಯವನ್ನು ಆಯ್ಕೆಮಾಡಬಹುದು ಅಥವಾ ಸಮಯ ಮಿತಿಯನ್ನು ತೆಗೆದುಹಾಕಬಹುದು.', 'परीक्षार्थी शुरू करने से पहले अतिरिक्त समय चुन सकते हैं या समय सीमा हटा सकते हैं।')),
+          element('div', { class: 'field' },
+            element('span', {}, t('Time limit', 'ಸಮಯ ಮಿತಿ', 'समय सीमा')),
+            element('p', { class: 'muted' }, t(
+              `${QUIZ_DURATION_MINUTES} minutes for every test.`,
+              `ಪ್ರತಿ ಪರೀಕ್ಷೆಗೆ ${QUIZ_DURATION_MINUTES} ನಿಮಿಷಗಳು.`,
+              `हर परीक्षा के लिए ${QUIZ_DURATION_MINUTES} मिनट।`))),
           field(t('Status', 'ಸ್ಥಿತಿ', 'स्थिति'), select('quiz-status', [
             ['draft', t('Draft', 'ಕರಡು', 'मसौदा')], ['live', t('Live', 'ಪ್ರಕಟಿಸಲಾಗಿದೆ', 'प्रकाशित')], ['closed', t('Closed', 'ಮುಚ್ಚಲಾಗಿದೆ', 'बंद')],
           ], state.status, value => {
@@ -269,10 +274,7 @@ export function renderEditor({ quiz, save, onCancel, t }) {
     const issues = [];
     const add = (id, message) => issues.push({ id, message });
     const live = state.status === 'live';
-    const duration = Number(state.duration_minutes);
     if (!state.title.en?.trim()) add('quiz-title-en', t('Enter the English test title.', 'ಪರೀಕ್ಷೆಯ ಇಂಗ್ಲಿಷ್ ಶೀರ್ಷಿಕೆಯನ್ನು ನಮೂದಿಸಿ.', 'परीक्षा का अंग्रेज़ी शीर्षक लिखें।'));
-    if (!Number.isInteger(duration) || duration < 1 || duration > 600) add('quiz-duration',
-      t('Enter a whole number from 1 to 600 for the time limit.', 'ಸಮಯ ಮಿತಿಗೆ 1 ರಿಂದ 600 ರವರೆಗಿನ ಪೂರ್ಣ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ.', 'समय सीमा के लिए 1 से 600 तक की पूर्ण संख्या लिखें।'));
     if (live && !state.questions.length) add('quiz-add-question', t('Add at least one question to publish.', 'ಪ್ರಕಟಿಸಲು ಕನಿಷ್ಠ ಒಂದು ಪ್ರಶ್ನೆಯನ್ನು ಸೇರಿಸಿ.', 'प्रकाशित करने के लिए कम से कम एक प्रश्न जोड़ें।'));
     for (const [index, question] of state.questions.entries()) {
       const prefix = questionLabel(index);
@@ -317,7 +319,7 @@ export function renderEditor({ quiz, save, onCancel, t }) {
 
   function payload() {
     const result = editor.snapshot();
-    result.duration_minutes = Number(result.duration_minutes);
+    result.duration_minutes = QUIZ_DURATION_MINUTES;
     const trimLocalized = values => Object.fromEntries(translations().map(lang => [lang, values[lang]?.trim() ?? '']));
     result.title = trimLocalized(result.title);
     result.description = trimLocalized(result.description);

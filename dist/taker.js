@@ -1,4 +1,4 @@
-import { rpc, readStorage, writeStorage } from "./api.js";
+import { QUIZ_DURATION_MINUTES, rpc, readStorage, writeStorage } from "./api.js";
 import { h, button, link, heading, labelField } from "./ui.js";
 
 const activeKey = "ve.quiz.active";
@@ -76,17 +76,8 @@ export function createTaker({ t, localText, quizMeta, go, explainError }) {
     const previous = record?.quizId === quiz.id;
     const ongoing = record && record.quizId !== quiz.id && !attempt?.submitted_at;
     const name = h("input", { name: "name", autocomplete: "name", required: true, maxlength: 120 });
-    const timing = h("select", { name: "timing" },
-      h("option", { value: "1" }, t("Standard time", "ನಿಗದಿತ ಸಮಯ", "मानक समय")),
-      h("option", { value: "2" }, t("2× time", "2 ಪಟ್ಟು ಸಮಯ", "2 गुना समय")),
-      h("option", { value: "5" }, t("5× time", "5 ಪಟ್ಟು ಸಮಯ", "5 गुना समय")),
-      h("option", { value: "10" }, t("10× time", "10 ಪಟ್ಟು ಸಮಯ", "10 गुना समय")),
-      h("option", { value: "0" }, t("No time limit", "ಸಮಯದ ಮಿತಿ ಇಲ್ಲ", "कोई समय सीमा नहीं")));
-    if (setupValues?.id === quiz.id) {
-      name.value = setupValues.name;
-      timing.value = setupValues.timing;
-    }
-    const rememberSetup = () => { setupValues = { id: quiz.id, name: name.value, timing: timing.value }; };
+    if (setupValues?.id === quiz.id) name.value = setupValues.name;
+    const minutes = quiz.duration_minutes ?? QUIZ_DURATION_MINUTES;
     const status = h("p", { class: "feedback", role: "alert" });
     const start = h("button", { type: "submit", class: "button primary" },
       t("Start test", "ಪರೀಕ್ಷೆ ಪ್ರಾರಂಭಿಸಿ", "परीक्षा शुरू करें"));
@@ -98,7 +89,7 @@ export function createTaker({ t, localText, quizMeta, go, explainError }) {
       status.textContent = t("Starting your test…", "ಪರೀಕ್ಷೆ ಪ್ರಾರಂಭವಾಗುತ್ತಿದೆ…", "आपकी परीक्षा शुरू हो रही है…");
       const payload = {
         p_quiz_id: quiz.id, p_attempt_id: crypto.randomUUID(), p_token: crypto.randomUUID(),
-        p_name: name.value.trim(), p_time_multiplier: Number(timing.value)
+        p_name: name.value.trim(), p_time_multiplier: 1
       };
       setupValues = undefined;
       record = { id: payload.p_attempt_id, token: payload.p_token, quizId: quiz.id, pending: payload };
@@ -127,18 +118,16 @@ export function createTaker({ t, localText, quizMeta, go, explainError }) {
     } },
     h("h2", {}, t("Before you start", "ಪ್ರಾರಂಭಿಸುವ ಮೊದಲು", "शुरू करने से पहले")),
     h("p", { class: "muted" }, t(
-      "The timer starts when you open the questions. Timed tests submit automatically when time runs out.",
-      "ಪ್ರಶ್ನೆಗಳನ್ನು ತೆರೆದಾಗ ಟೈಮರ್ ಪ್ರಾರಂಭವಾಗುತ್ತದೆ. ಸಮಯ ಮುಗಿದಾಗ ಪರೀಕ್ಷೆ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಸಲ್ಲಿಕೆಯಾಗುತ್ತದೆ.",
-      "प्रश्न खुलते ही टाइमर शुरू होगा। समय पूरा होने पर परीक्षा अपने-आप जमा होगी।")),
+      `You have ${minutes} minutes from when you open the questions. Your saved answers will be submitted automatically when time runs out.`,
+      `ಪ್ರಶ್ನೆಗಳನ್ನು ತೆರೆದ ನಂತರ ನಿಮಗೆ ${minutes} ನಿಮಿಷಗಳಿವೆ. ಸಮಯ ಮುಗಿದಾಗ ನಿಮ್ಮ ಉಳಿಸಿದ ಉತ್ತರಗಳು ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಸಲ್ಲಿಕೆಯಾಗುತ್ತವೆ.`,
+      `प्रश्न खोलने के बाद आपके पास ${minutes} मिनट हैं। समय पूरा होने पर आपके सहेजे गए उत्तर अपने-आप जमा हो जाएँगे।`)),
     labelField(t("Your name", "ನಿಮ್ಮ ಹೆಸರು", "आपका नाम"), name,
       t("Your name and answers will be visible to the test admins.", "ನಿಮ್ಮ ಹೆಸರು ಮತ್ತು ಉತ್ತರಗಳು ಪರೀಕ್ಷಾ ನಿರ್ವಾಹಕರಿಗೆ ಕಾಣುತ್ತವೆ.", "आपका नाम और उत्तर परीक्षा प्रशासकों को दिखेंगे।")),
-    labelField(t("Timing option", "ಸಮಯದ ಆಯ್ಕೆ", "समय का विकल्प"), timing),
     h("div", { class: "row" }, start, status));
     name.addEventListener("input", () => {
       name.setCustomValidity("");
-      rememberSetup();
+      setupValues = { id: quiz.id, name: name.value };
     });
-    timing.addEventListener("change", rememberSetup);
 
     return h("div", { class: "stack" },
       heading(h("span", { lang: title.lang }, title.text), quizMeta(quiz), link(t("All live tests", "ಎಲ್ಲ ಸಕ್ರಿಯ ಪರೀಕ್ಷೆಗಳು", "सभी उपलब्ध परीक्षाएँ"), "/takers")),

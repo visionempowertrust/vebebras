@@ -2,6 +2,8 @@ const projectUrl = "https://echetmjifxcznzsrrnrz.supabase.co";
 const publishableKey = "sb_publishable_6IrZajpmKg-V4IgMbyy_-g_ZohTvZbM";
 const authKey = "ve.quiz.admin.passcode";
 
+export const QUIZ_DURATION_MINUTES = 30;
+
 export function readStorage(key) {
   try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; }
 }

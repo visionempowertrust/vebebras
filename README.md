@@ -11,7 +11,8 @@ Create and publish multilingual tests, run timed or untimed attempts, and review
    select quiz_private.set_admin_passcode('REPLACE_WITH_YOUR_SHARED_PASSWORD');
    ```
 
-3. Open **Test Admins** and enter the password you set. Test administrators need only this password. Create a test, save it as **Live**, and check that you can submit it from **Test Takers** and download results.
+3. Run [the fixed timing migration](supabase/migrations/202612210001_fixed_quiz_time.sql) once. It enforces the 30-minute limit for new attempts.
+4. Open **Test Admins** and enter the password you set. Create a test, save it as **Live**, and check that you can submit it from **Test Takers** and download results.
 
 Supabase stores a salted password hash and issues expiring admin sessions. Rotating the password signs out existing admin sessions. Keep the passcode and server credentials out of frontend source. Anyone with the shared password can manage tests and see results. Test takers enter a display name, and submissions count attempts because test takers do not authenticate.
 
@@ -24,7 +25,7 @@ Deploy over HTTPS. Hash-based routing works under a repository path and requires
 ## Quiz behavior
 
 - Author in English, with optional Kannada or Hindi text for each quiz. The site language control changes the interface and available translated quiz text. Untranslated fields fall back to English.
-- Set a standard time limit in minutes. Before entering the questions, takers can select standard time, extra time, or an untimed attempt. Timed attempts submit the answers received by Supabase by the deadline. The timer and resulting elapsed time come from the server's timestamps.
+- Each new attempt has 30 minutes from opening the questions. At the deadline, Supabase submits the answers it received. The countdown and elapsed time use server timestamps.
 - Closing a quiz prevents new attempts. Attempts already started use a snapshot of its original questions and answer key.
 - Radio and checkbox questions use answer keys. Written questions can accept exact answers with case and whitespace normalization or be left for manual review. The CSV includes responses and the auto-graded score.
 
