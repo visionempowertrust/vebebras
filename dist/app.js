@@ -1,21 +1,27 @@
 import { h, button, link, heading, labelField } from "./ui.js";
 import { rpc, signedIn, signIn, signOut, readStorage, writeStorage } from "./api.js";
-import { renderEditor } from "./editor.js";
+import { renderEditor } from "./editor.js?v=regional-languages";
 import { createTaker, timeString } from "./taker.js";
+import { languages } from "./languages.js";
+import { MAX_QUIZ_TEMPLATE_BYTES, exportQuizTemplate, importQuizTemplate } from "./quiz-template.js";
 
 const header = document.getElementById("header");
 const main = document.getElementById("main");
 const footer = document.getElementById("footer");
 const skip = document.getElementById("skip");
 const announcement = document.getElementById("announcement");
-const languages = { en: "English", kn: "ಕನ್ನಡ", hi: "हिन्दी" };
 let language = Object.hasOwn(languages, readStorage("ve.quiz.language")) ? readStorage("ve.quiz.language") : "en";
 let rendered = 0;
 let editor;
 let editorRoute;
+let pendingQuizImport;
 
 function t(en, kn, hi) {
   return { en, kn, hi }[language] || en;
+}
+
+function interfaceLanguage() {
+  return t("en", "kn", "hi");
 }
 
 function studioName() {
@@ -94,7 +100,7 @@ function explainError(error) {
 const taker = createTaker({ t, localText, quizMeta, go, explainError });
 
 function shell(path) {
-  document.documentElement.lang = language;
+  document.documentElement.lang = interfaceLanguage();
   skip.textContent = t("Skip to main content", "ಮುಖ್ಯ ವಿಷಯಕ್ಕೆ ತೆರಳಿ", "मुख्य सामग्री पर जाएँ");
   const nav = [
     ["/", t("Home", "ಮುಖಪುಟ", "मुखपृष्ठ")],
@@ -147,7 +153,7 @@ function home() {
           link(t("Manage tests", "ಪರೀಕ್ಷೆಗಳನ್ನು ನಿರ್ವಹಿಸಿ", "परीक्षाएँ प्रबंधित करें"), "/admin"))),
       h("div", { class: "hero-art", "aria-hidden": "true" },
         h("div", { class: "orbit" }),
-        h("div", { class: "motif-grid" }, ["filled", "", "coral", "", "filled", "", "filled", "", "filled"].map(style =>
+        h("div", { class: "motif-grid" }, ["filled", "", "soft-gold", "", "filled", "", "filled", "", "filled"].map(style =>
           h("div", { class: `motif-cell ${style}` }))))),
     h("section", { class: "pathways", "aria-labelledby": "pathways-title" },
       h("div", { class: "section-heading" },
@@ -221,19 +227,80 @@ function signOutButton() {
   });
 }
 
+function downloadFile(contents, filename, type) {
+  const url = URL.createObjectURL(new Blob([contents], { type }));
+  const anchor = h("a", { href: url, download: filename });
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+function templateDownloadButton(quiz, notice) {
+  const label = t("Download template", "ಮಾದರಿ ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ", "टेम्पलेट डाउनलोड करें");
+  return button(label, async event => {
+    const control = event.currentTarget;
+    control.disabled = true;
+    notice.textContent = "";
+    try {
+      const fullQuiz = await adminRpc("quiz_admin_get", { p_quiz_id: quiz.id });
+      downloadFile(exportQuizTemplate(fullQuiz), `quiz-${quiz.id}-template.json`, "application/json");
+      notice.textContent = t("Quiz template downloaded.", "ರಸಪ್ರಶ್ನೆಯ ಮಾದರಿಯನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಲಾಗಿದೆ.", "क्विज़ टेम्पलेट डाउनलोड हो गया।");
+    } catch (error) {
+      notice.textContent = explainError(error);
+    } finally {
+      control.disabled = false;
+    }
+  }, "secondary", { "aria-label": `${label} · ${localText(quiz.title).text}` });
+}
+
+function templateUploadControls(notice) {
+  const picker = h("input", { type: "file", accept: ".json,application/json", hidden: true });
+  const upload = button(t("Upload quiz", "ರಸಪ್ರಶ್ನೆ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ", "क्विज़ अपलोड करें"), () => {
+    picker.value = "";
+    picker.click();
+  });
+  picker.addEventListener("change", async () => {
+    const file = picker.files?.[0];
+    if (!file) return;
+    upload.disabled = true;
+    notice.textContent = "";
+    try {
+      if (file.size > MAX_QUIZ_TEMPLATE_BYTES) throw new Error("The quiz template file is too large.");
+      const quiz = importQuizTemplate(await file.text());
+      if (!picker.isConnected || route() !== "/admin" || !signedIn()) return;
+      pendingQuizImport = quiz;
+      go("/admin/new");
+      say(t("Quiz loaded as a draft. Review and save it.", "ರಸಪ್ರಶ್ನೆ ಕರಡಾಗಿ ತೆರೆಯಲಾಗಿದೆ. ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಉಳಿಸಿ.", "क्विज़ मसौदे के रूप में खुल गया है। इसकी समीक्षा करें और सहेजें।"));
+    } catch (error) {
+      notice.replaceChildren(
+        t("Could not open the quiz template.", "ರಸಪ್ರಶ್ನೆಯ ಮಾದರಿಯನ್ನು ತೆರೆಯಲಾಗಲಿಲ್ಲ.", "क्विज़ टेम्पलेट नहीं खुल सका।"),
+        " ", h("span", { lang: "en" }, error.message));
+    } finally {
+      upload.disabled = false;
+    }
+  });
+  return [upload, picker];
+}
+
 async function dashboard() {
   const tests = await adminRpc("quiz_admin_list");
   const total = tests.reduce((sum, quiz) => sum + Number(quiz.submission_count), 0);
   const live = tests.filter(quiz => quiz.status === "live").length;
-  const stat = (value, label) => h("div", { class: "panel stat" }, h("strong", {}, value), " ", h("span", {}, label));
+  const stat = (value, label) => h("div", { class: "panel stat" },
+    h("dt", { class: "stat-label" }, label),
+    h("dd", { class: "stat-value" }, value));
+  const notice = h("p", { class: "status", role: "status", "aria-atomic": "true" });
   return h("div", { class: "stack" },
     heading(t("Test Admins", "ಪರೀಕ್ಷಾ ನಿರ್ವಾಹಕರು", "परीक्षा प्रशासक"),
       t("Build tests, control when they are live, and download submissions.",
         "ಪರೀಕ್ಷೆಗಳನ್ನು ರಚಿಸಿ, ಅವು ಯಾವಾಗ ಸಕ್ರಿಯವಾಗಿರಬೇಕು ಎಂಬುದನ್ನು ನಿಯಂತ್ರಿಸಿ ಮತ್ತು ಸಲ್ಲಿಕೆಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ.",
         "परीक्षाएँ बनाएँ, तय करें कि वे कब उपलब्ध हों, और जमा उत्तर डाउनलोड करें।"),
       h("div", { class: "row" },
-        link(t("Create test", "ಪರೀಕ್ಷೆ ರಚಿಸಿ", "परीक्षा बनाएँ"), "/admin/new", "primary"), signOutButton())),
-    h("div", { class: "stats" }, stat(tests.length, t("Total tests", "ಒಟ್ಟು ಪರೀಕ್ಷೆಗಳು", "कुल परीक्षाएँ")),
+        link(t("Create test", "ಪರೀಕ್ಷೆ ರಚಿಸಿ", "परीक्षा बनाएँ"), "/admin/new", "primary"),
+        templateUploadControls(notice), signOutButton())),
+    notice,
+    h("dl", { class: "stats" }, stat(tests.length, t("Total tests", "ಒಟ್ಟು ಪರೀಕ್ಷೆಗಳು", "कुल परीक्षाएँ")),
       stat(live, t("Live tests", "ಸಕ್ರಿಯ ಪರೀಕ್ಷೆಗಳು", "उपलब्ध परीक्षाएँ")),
       stat(total, t("Submitted attempts", "ಸಲ್ಲಿಸಿದ ಪ್ರಯತ್ನಗಳು", "जमा किए गए प्रयास"))),
     h("section", { class: "stack", "aria-labelledby": "your-tests" },
@@ -248,7 +315,8 @@ async function dashboard() {
             link(t("Edit", "ಸಂಪಾದಿಸಿ", "संपादित करें"), `/admin/edit/${quiz.id}`, "secondary",
               { "aria-label": `${t("Edit", "ಸಂಪಾದಿಸಿ", "संपादित करें")} ${localText(quiz.title).text}` }),
             link(t("Results", "ಫಲಿತಾಂಶಗಳು", "परिणाम"), `/admin/results/${quiz.id}`, "secondary",
-              { "aria-label": `${t("Results", "ಫಲಿತಾಂಶಗಳು", "परिणाम")} · ${localText(quiz.title).text}` })));
+              { "aria-label": `${t("Results", "ಫಲಿತಾಂಶಗಳು", "परिणाम")} · ${localText(quiz.title).text}` }),
+            templateDownloadButton(quiz, notice)));
       })) : h("p", { class: "panel" }, t("Your tests will appear here after you save them.",
         "ಪರೀಕ್ಷೆಗಳನ್ನು ಉಳಿಸಿದ ನಂತರ ಅವು ಇಲ್ಲಿ ಕಾಣುತ್ತವೆ.", "सहेजने के बाद आपकी परीक्षाएँ यहाँ दिखेंगी।"))));
 }
@@ -273,12 +341,7 @@ function downloadResults(id, labels, rows) {
     item.score, item.max_score, item.manual_count, JSON.stringify(detail(item))
   ])];
   const contents = values.map(row => row.map(csvValue).join(",")).join("\r\n");
-  const url = URL.createObjectURL(new Blob(["\uFEFF", contents], { type: "text/csv;charset=utf-8" }));
-  const anchor = h("a", { href: url, download: `quiz-${id}-results.csv` });
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  downloadFile("\uFEFF" + contents, `quiz-${id}-results.csv`, "text/csv;charset=utf-8");
   say(t("Results downloaded.", "ಫಲಿತಾಂಶಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಲಾಗಿದೆ.", "परिणाम डाउनलोड हो गए।"));
 }
 
@@ -296,7 +359,7 @@ async function results(id) {
   ];
   const csvLabels = ["Attempt ID", "Name", "Started (UTC)", "Submitted (UTC)", "Elapsed seconds", "Submission type",
     "Auto-graded score", "Available auto-graded points", "Answers for manual review", "Responses (JSON)"];
-  const formatter = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
+  const formatter = new Intl.DateTimeFormat(interfaceLanguage(), { dateStyle: "medium", timeStyle: "short" });
   return h("div", { class: "stack" },
     heading(t("Test results", "ಪರೀಕ್ಷಾ ಫಲಿತಾಂಶಗಳು", "परीक्षा परिणाम"), localized(quiz.title),
       h("div", { class: "row" }, adminLink(), button(t("Download CSV", "CSV ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ", "CSV डाउनलोड करें"),
@@ -318,20 +381,28 @@ async function adminPage(parts, snapshot, current) {
   if (parts.length === 1) return dashboard();
   if (parts[1] === "results" && parts[2]) return results(parts[2]);
   if (parts[1] === "new" || (parts[1] === "edit" && parts[2])) {
-    if (parts[1] === "new" && !snapshot) await adminRpc("quiz_admin_list");
-    const quiz = snapshot?.quiz ?? (parts[2] ? await adminRpc("quiz_admin_get", { p_quiz_id: parts[2] }) : undefined);
+    const creating = parts[1] === "new";
+    if (creating && !snapshot) await adminRpc("quiz_admin_list");
+    const quiz = snapshot?.quiz ?? (creating ? pendingQuizImport : await adminRpc("quiz_admin_get", { p_quiz_id: parts[2] }));
     const newId = snapshot?.id || quiz?.id || crypto.randomUUID();
     const component = renderEditor({ quiz, onCancel: () => go("/admin"), t, report: say,
       save: async payload => {
         try {
           await adminRpc("quiz_admin_save", { p_quiz: { ...payload, id: newId } });
         } catch (error) {
+          if (error.message === "quiz_invalid_details" && !["none", "kn", "hi"].includes(payload.language)) {
+            throw new Error(t(
+              "Could not save this test. Ask the project owner to apply the quiz language migration if it is still pending.",
+              "ಈ ಪರೀಕ್ಷೆಯನ್ನು ಉಳಿಸಲಾಗಲಿಲ್ಲ. ಭಾಷಾ ಮೈಗ್ರೇಷನ್ ಬಾಕಿಯಿದ್ದರೆ ಅದನ್ನು ಅನ್ವಯಿಸಲು ಯೋಜನೆಯ ಮಾಲೀಕರನ್ನು ಕೇಳಿ.",
+              "यह परीक्षा सहेजी नहीं जा सकी। भाषा माइग्रेशन लंबित है तो प्रोजेक्ट के मालिक से उसे लागू करने के लिए कहें।"));
+          }
           throw new Error(explainError(error));
         }
         say(t("Test saved.", "ಪರೀಕ್ಷೆಯನ್ನು ಉಳಿಸಲಾಗಿದೆ.", "परीक्षा सहेजी गई।"));
         go("/admin");
       } });
     if (current === rendered) {
+      if (creating) pendingQuizImport = undefined;
       editor = component;
       editorRoute = route();
       component.quizId = newId;
@@ -344,6 +415,7 @@ async function adminPage(parts, snapshot, current) {
 async function render({ focus = "heading" } = {}) {
   const current = ++rendered;
   const path = route();
+  if (path !== "/admin/new") pendingQuizImport = undefined;
   const snapshot = focus === "language" && editorRoute === path && editor
     ? { quiz: editor.snapshot(), id: editor.quizId } : undefined;
   const parts = path.split("/").filter(Boolean);

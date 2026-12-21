@@ -1,7 +1,11 @@
 import { QUIZ_DURATION_MINUTES } from './api.js';
+import { languages } from './languages.js';
 
-const languages = { en: 'English', kn: 'ಕನ್ನಡ', hi: 'हिन्दी' };
 const choiceTypes = new Set(['radio', 'checkbox']);
+const additionalLanguages = Object.entries(languages)
+  .filter(([code]) => code !== 'en')
+  .map(([code, name]) => [code, name, code]);
+const optionLabelId = (question, option) => `${question.id}-${option.id}-label`;
 
 function element(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
@@ -87,7 +91,7 @@ export function renderEditor({ quiz, save, onCancel, t }) {
 
   function select(id, entries, value, update) {
     const control = element('select', { id, onchange: event => update(event.currentTarget.value) },
-      entries.map(([key, label]) => element('option', { value: key }, label)));
+      entries.map(([key, label, lang]) => element('option', { value: key, lang }, label)));
     control.value = value;
     return control;
   }
@@ -127,7 +131,7 @@ export function renderEditor({ quiz, save, onCancel, t }) {
       element('section', { class: 'panel stack', 'aria-labelledby': 'quiz-details' },
         element('h2', { id: 'quiz-details' }, t('Test details', 'ಪರೀಕ್ಷೆಯ ವಿವರಗಳು', 'परीक्षा का विवरण')),
         field(t('Additional language', 'ಹೆಚ್ಚುವರಿ ಭಾಷೆ', 'अतिरिक्त भाषा'), select('quiz-language', [
-          ['none', t('English only', 'ಇಂಗ್ಲಿಷ್ ಮಾತ್ರ', 'केवल अंग्रेज़ी')], ['kn', t('Kannada', 'ಕನ್ನಡ', 'कन्नड़')], ['hi', t('Hindi', 'ಹಿಂದಿ', 'हिन्दी')],
+          ['none', t('English only', 'ಇಂಗ್ಲಿಷ್ ಮಾತ್ರ', 'केवल अंग्रेज़ी')], ...additionalLanguages,
         ], state.language, value => { state.language = value; draw('quiz-language'); }),
         t('Optional translations fall back to English when left blank.', 'ಅನುವಾದ ನೀಡದಿದ್ದರೆ ಇಂಗ್ಲಿಷ್ ಪಠ್ಯ ಕಾಣಿಸುತ್ತದೆ.', 'अनुवाद खाली छोड़ने पर अंग्रेज़ी दिखाई देगी।')),
         ...localizedFields('quiz-title', t('Test title', 'ಪರೀಕ್ಷೆಯ ಶೀರ್ಷಿಕೆ', 'परीक्षा का शीर्षक'), state.title, { max: 160, required: true }),
@@ -237,7 +241,7 @@ export function renderEditor({ quiz, save, onCancel, t }) {
         const keyLabel = t('Correct answer', 'ಸರಿಯಾದ ಉತ್ತರ', 'सही उत्तर');
         const checked = question.correct.includes(option.id);
         return element('div', { class: 'stack option-editor' },
-          ...localizedFields(`${option.id}-label`, label, option.label, { max: 500, required: state.status === 'live' }),
+          ...localizedFields(optionLabelId(question, option), label, option.label, { max: 500, required: state.status === 'live' }),
           element('div', { class: 'row' },
             element('label', { class: 'check' }, element('input', {
               type: radio ? 'radio' : 'checkbox', name: `${question.id}-correct`, checked,
@@ -255,7 +259,7 @@ export function renderEditor({ quiz, save, onCancel, t }) {
               question.options.splice(index, 1);
               question.correct = question.correct.filter(id => id !== option.id);
               const neighbor = question.options[index] ?? question.options[index - 1];
-              draw(neighbor ? `${neighbor.id}-label-en` : `${question.id}-add-option`,
+              draw(neighbor ? `${optionLabelId(question, neighbor)}-en` : `${question.id}-add-option`,
                 t('Option removed.', 'ಆಯ್ಕೆಯನ್ನು ತೆಗೆದುಹಾಕಲಾಗಿದೆ.', 'विकल्प हटा दिया गया।'));
             }, { 'aria-label': `${t('Remove option', 'ಆಯ್ಕೆಯನ್ನು ತೆಗೆದುಹಾಕಿ', 'विकल्प हटाएँ')} · ${label} · ${context}`, class: 'button secondary danger' }),
           ),
@@ -264,7 +268,7 @@ export function renderEditor({ quiz, save, onCancel, t }) {
       element('div', { class: 'row' }, button(t('Add option', 'ಆಯ್ಕೆಯನ್ನು ಸೇರಿಸಿ', 'विकल्प जोड़ें'), () => {
         const option = makeOption();
         question.options.push(option);
-        draw(`${option.id}-label-en`, t('Option added.', 'ಆಯ್ಕೆಯನ್ನು ಸೇರಿಸಲಾಗಿದೆ.', 'विकल्प जोड़ा गया।'));
+        draw(`${optionLabelId(question, option)}-en`, t('Option added.', 'ಆಯ್ಕೆಯನ್ನು ಸೇರಿಸಲಾಗಿದೆ.', 'विकल्प जोड़ा गया।'));
       }, { id: `${question.id}-add-option`, disabled: question.options.length >= 30 }),
       clearAnswer),
     );
@@ -289,7 +293,7 @@ export function renderEditor({ quiz, save, onCancel, t }) {
         if (!live) continue;
         if (question.options.length < 2) issue('add-option', t('Add at least two options.', 'ಕನಿಷ್ಠ ಎರಡು ಆಯ್ಕೆಗಳನ್ನು ಸೇರಿಸಿ.', 'कम से कम दो विकल्प जोड़ें।'));
         question.options.forEach((option, index) => {
-          if (!option.label.en?.trim()) add(`${option.id}-label-en`, `${prefix} · ${optionLabel(index)} · ${t('Enter the English option text.', 'ಆಯ್ಕೆಯ ಇಂಗ್ಲಿಷ್ ಪಠ್ಯವನ್ನು ನಮೂದಿಸಿ.', 'विकल्प का अंग्रेज़ी पाठ लिखें।')}`);
+          if (!option.label.en?.trim()) add(`${optionLabelId(question, option)}-en`, `${prefix} · ${optionLabel(index)} · ${t('Enter the English option text.', 'ಆಯ್ಕೆಯ ಇಂಗ್ಲಿಷ್ ಪಠ್ಯವನ್ನು ನಮೂದಿಸಿ.', 'विकल्प का अंग्रेज़ी पाठ लिखें।')}`);
         });
         if (!question.correct.length) issue('options', t('Mark at least one correct option.', 'ಕನಿಷ್ಠ ಒಂದು ಸರಿಯಾದ ಆಯ್ಕೆಯನ್ನು ಗುರುತಿಸಿ.', 'कम से कम एक सही विकल्प चिह्नित करें।'));
       } else if (question.correct.filter(answer => answer.trim()).length > 30 || question.correct.some(answer => answer.trim().length > 5000)) {

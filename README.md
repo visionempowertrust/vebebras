@@ -12,7 +12,8 @@ Create and publish multilingual tests, run timed or untimed attempts, and review
    ```
 
 3. Run [the fixed timing migration](supabase/migrations/202612210001_fixed_quiz_time.sql) once. It enforces the 30-minute limit for new attempts.
-4. Open **Test Admins** and enter the password you set. Create a test, save it as **Live**, and check that you can submit it from **Test Takers** and download results.
+4. Run [the quiz language migration](supabase/migrations/202612210002_quiz_languages.sql) once to enable all supported quiz languages.
+5. Open **Test Admins** and enter the password you set. Create a test, save it as **Live**, and check that you can submit it from **Test Takers** and download results.
 
 Supabase stores a salted password hash and issues expiring admin sessions. Rotating the password signs out existing admin sessions. Keep the passcode and server credentials out of frontend source. Anyone with the shared password can manage tests and see results. Test takers enter a display name, and submissions count attempts because test takers do not authenticate.
 
@@ -22,9 +23,13 @@ Run `npx serve .` from the repository root and open the URL it prints. On GitHub
 
 Deploy over HTTPS. Hash-based routing works under a repository path and requires no server route rewrites.
 
+## Upload a quiz
+
+In **Test Admins**, choose **Download template** on a saved test to get an editable JSON file with its questions, translations, points, and answer keys. Choose **Upload quiz** to open that file as a new draft. Review the content and select **Save test** to create the new test.
+
 ## Quiz behavior
 
-- Author in English, with optional Kannada or Hindi text for each quiz. The site language control changes the interface and available translated quiz text. Untranslated fields fall back to English.
+- Author in English with one optional additional language per quiz. Choose Hindi, Kannada, Tamil, Bengali, Marathi, Malayalam, Telugu, Odia, Gujarati, or Assamese. The site language picker displays the translated quiz content when available. The interface is available in English, Hindi, and Kannada. Untranslated text falls back to English.
 - Each new attempt has 30 minutes from opening the questions. At the deadline, Supabase submits the answers it received. The countdown and elapsed time use server timestamps.
 - Closing a quiz prevents new attempts. Attempts already started use a snapshot of its original questions and answer key.
 - Radio and checkbox questions use answer keys. Written questions can accept exact answers with case and whitespace normalization or be left for manual review. The CSV includes responses and the auto-graded score.
