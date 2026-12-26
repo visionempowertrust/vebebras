@@ -27,9 +27,15 @@ Deploy over HTTPS. Hash-based routing works under a repository path and requires
 
 In **Test Admins**, choose **Download template** on a saved test to get an editable JSON file with its questions, translations, points, and answer keys. Choose **Upload quiz** to open that file as a new draft. Review the content and select **Save test** to create the new test.
 
+## Add translations to a test
+
+1. Open **Edit** on a test. Choose a **Language to edit** and select **Download language template** for that language.
+2. Fill the translated title, description, question text, and option labels in the JSON. Keep the question and option IDs. Fields ending in `_en` show the English reference.
+3. Choose **Upload localization files** to select several JSON files, one per language. Blank fields leave existing translations in place. Review the results and choose **Save test** to apply the translations to the current test.
+
 ## Quiz behavior
 
-- Author in English with one optional additional language per quiz. Choose Hindi, Kannada, Tamil, Bengali, Marathi, Malayalam, Telugu, Odia, Gujarati, or Assamese. The site language picker displays the translated quiz content when available. The interface is available in English, Hindi, and Kannada. Untranslated text falls back to English.
+- Author in English and add any combination of Hindi, Kannada, Tamil, Bengali, Marathi, Malayalam, Telugu, Odia, Gujarati, and Assamese. The site language picker displays the translated quiz content when available. The interface is available in English, Hindi, and Kannada. Untranslated text falls back to English.
 - Each new attempt has 30 minutes from opening the questions. At the deadline, Supabase submits the answers it received. The countdown and elapsed time use server timestamps.
 - Closing a quiz prevents new attempts. Attempts already started use a snapshot of its original questions and answer key.
 - Radio and checkbox questions use answer keys. Written questions can accept exact answers with case and whitespace normalization or be left for manual review. The CSV includes responses and the auto-graded score.

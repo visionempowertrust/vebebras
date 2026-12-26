@@ -36,15 +36,11 @@ function checkText(value, context, limit) {
   return value;
 }
 
-function translations(value = { en: "" }, context, limit, additionalLanguage) {
+function translations(value = { en: "" }, context, limit) {
   record(value, context);
   return Object.fromEntries(Object.entries(value).map(([language, content]) => {
     if (!Object.hasOwn(languages, language)) throw new Error(`${context} contains an unsupported language code.`);
-    const wording = checkText(content, `${context} (${language})`, limit);
-    if (language !== "en" && language !== additionalLanguage && wording.trim()) {
-      throw new Error(`${context} includes ${languages[language]} (${language}). Set that language as the template's additional language or remove the unused translation.`);
-    }
-    return [language, wording];
+    return [language, checkText(content, `${context} (${language})`, limit)];
   }));
 }
 
@@ -60,7 +56,7 @@ function uniqueId(value, context, usedIds) {
   return id;
 }
 
-function normalizeQuestion(value, index, questionIds, language) {
+function normalizeQuestion(value, index, questionIds) {
   const context = `Question ${index + 1}`;
   const { type, required = true, points = 1 } = record(value, context, questionFields);
   if (!questionTypes.has(type)) throw new Error(`${context} type must be radio, checkbox, short, or long.`);
@@ -69,7 +65,7 @@ function normalizeQuestion(value, index, questionIds, language) {
     throw new Error(`${context} points must be between 0 and 1000, with up to two decimal places.`);
   }
   const id = uniqueId(value.id, `${context} ID`, questionIds);
-  const prompt = translations(value.prompt, `${context} prompt`, 2000, language);
+  const prompt = translations(value.prompt, `${context} prompt`, 2000);
   const rows = boundedArray(value.options, `${context} options`, 30);
   const keys = boundedArray(value.correct, `${context} correct answers`, 30);
   const choice = choiceTypes.has(type);
@@ -82,7 +78,7 @@ function normalizeQuestion(value, index, questionIds, language) {
     record(option, optionContext, optionFields);
     return {
       id: uniqueId(option.id, `${optionContext} ID`, optionIds),
-      label: translations(option.label, `${optionContext} label`, 500, language)
+      label: translations(option.label, `${optionContext} label`, 500)
     };
   });
   const usedKeys = new Set();
@@ -112,14 +108,14 @@ function normalizeQuiz(value) {
   record(value, "The quiz");
   const { language = "none" } = value;
   if (language !== "none" && (typeof language !== "string" || language === "en" || !Object.hasOwn(languages, language))) {
-    throw new Error("The test's additional language is unsupported.");
+    throw new Error("The test's preferred language is unsupported.");
   }
-  const title = translations(value.title, "The title", 160, language);
+  const title = translations(value.title, "The title", 160);
   if (!title.en?.trim()) throw new Error("Enter an English title for the test.");
-  const description = translations(value.description, "The description", 4000, language);
+  const description = translations(value.description, "The description", 4000);
   const questionIds = new Set();
   const questions = boundedArray(value.questions, "The question list", 100)
-    .map((question, index) => normalizeQuestion(question, index, questionIds, language));
+    .map((question, index) => normalizeQuestion(question, index, questionIds));
   const quiz = { title, description, language, duration_minutes: QUIZ_DURATION_MINUTES, status: "draft", questions };
   if (utf8.encode(storageJson(quiz)).byteLength > maxStoredQuizBytes) {
     throw new Error("The quiz content is over the 3 MB storage limit.");

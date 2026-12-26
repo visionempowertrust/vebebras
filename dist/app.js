@@ -1,9 +1,9 @@
 import { h, button, link, heading, labelField } from "./ui.js";
 import { rpc, signedIn, signIn, signOut, readStorage, writeStorage } from "./api.js";
-import { renderEditor } from "./editor.js?v=regional-languages";
+import { renderEditor } from "./editor.js?v=localization-files";
 import { createTaker, timeString } from "./taker.js";
 import { languages } from "./languages.js";
-import { MAX_QUIZ_TEMPLATE_BYTES, exportQuizTemplate, importQuizTemplate } from "./quiz-template.js";
+import { MAX_QUIZ_TEMPLATE_BYTES, exportQuizTemplate, importQuizTemplate } from "./quiz-template.js?v=localization-files";
 
 const header = document.getElementById("header");
 const main = document.getElementById("main");
@@ -58,9 +58,12 @@ function quizMeta(quiz) {
   const count = quiz.question_count ?? quiz.questions?.length ?? 0;
   const questionCount = t(count === 1 ? "1 question" : `${count} questions`, `${count} ಪ್ರಶ್ನೆಗಳು`, `${count} प्रश्न`);
   const duration = t(`${quiz.duration_minutes} min`, `${quiz.duration_minutes} ನಿಮಿಷ`, `${quiz.duration_minutes} मिनट`);
-  const regional = quiz.language && quiz.language !== "none" && languages[quiz.language];
+  const regional = Object.entries(languages).filter(([code]) => code !== "en"
+    && (quiz.language === code || Object.hasOwn(quiz.title ?? {}, code) || Object.hasOwn(quiz.description ?? {}, code)));
   return h("span", { class: "meta" }, questionCount, " · ", duration,
-    regional && [" · ", h("span", { lang: quiz.language }, regional)]);
+    regional.length > 0 && [" · ", h("span", {}, regional.map(([code, name], index) => [
+      index > 0 ? ", " : "", h("span", { lang: code }, name)
+    ]))]);
 }
 
 function explainError(error) {
@@ -385,12 +388,13 @@ async function adminPage(parts, snapshot, current) {
     if (creating && !snapshot) await adminRpc("quiz_admin_list");
     const quiz = snapshot?.quiz ?? (creating ? pendingQuizImport : await adminRpc("quiz_admin_get", { p_quiz_id: parts[2] }));
     const newId = snapshot?.id || quiz?.id || crypto.randomUUID();
-    const component = renderEditor({ quiz, onCancel: () => go("/admin"), t, report: say,
+    const component = renderEditor({ quiz, editingLanguage: snapshot?.editingLanguage, onCancel: () => go("/admin"), t, report: say, downloadFile,
       save: async payload => {
         try {
           await adminRpc("quiz_admin_save", { p_quiz: { ...payload, id: newId } });
         } catch (error) {
-          if (error.message === "quiz_invalid_details" && !["none", "kn", "hi"].includes(payload.language)) {
+          if (error.message === "quiz_invalid_details"
+              && Object.keys(payload.title).some(code => !["en", "kn", "hi"].includes(code))) {
             throw new Error(t(
               "Could not save this test. Ask the project owner to apply the quiz language migration if it is still pending.",
               "ಈ ಪರೀಕ್ಷೆಯನ್ನು ಉಳಿಸಲಾಗಲಿಲ್ಲ. ಭಾಷಾ ಮೈಗ್ರೇಷನ್ ಬಾಕಿಯಿದ್ದರೆ ಅದನ್ನು ಅನ್ವಯಿಸಲು ಯೋಜನೆಯ ಮಾಲೀಕರನ್ನು ಕೇಳಿ.",
@@ -417,7 +421,7 @@ async function render({ focus = "heading" } = {}) {
   const path = route();
   if (path !== "/admin/new") pendingQuizImport = undefined;
   const snapshot = focus === "language" && editorRoute === path && editor
-    ? { quiz: editor.snapshot(), id: editor.quizId } : undefined;
+    ? { quiz: editor.snapshot(), id: editor.quizId, editingLanguage: editor.editingLanguage } : undefined;
   const parts = path.split("/").filter(Boolean);
   taker.stopView();
   editor = undefined;

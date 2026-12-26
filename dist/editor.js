@@ -1,5 +1,6 @@
 import { QUIZ_DURATION_MINUTES } from './api.js';
 import { languages } from './languages.js';
+import { exportLocalizationTemplate, mergeLocalizationFiles } from './quiz-localization.js';
 
 const choiceTypes = new Set(['radio', 'checkbox']);
 const additionalLanguages = Object.entries(languages)
@@ -35,12 +36,13 @@ function makeQuiz() {
   };
 }
 
-export function renderEditor({ quiz, save, onCancel, t }) {
-  const state = structuredClone(quiz ?? makeQuiz());
+export function renderEditor({ quiz, save, onCancel, t, downloadFile, editingLanguage }) {
+  let state = structuredClone(quiz ?? makeQuiz());
   const heading = state.id ? t('Edit test', 'ಪರೀಕ್ಷೆಯನ್ನು ಸಂಪಾದಿಸಿ', 'परीक्षा संपादित करें') : t('Create a test', 'ಪರೀಕ್ಷೆಯನ್ನು ರಚಿಸಿ', 'परीक्षा बनाएँ');
   const controls = element('fieldset', { class: 'editor-controls stack' });
   const errors = element('div', { class: 'error', tabindex: '-1', hidden: true });
   const status = element('p', { class: 'muted', role: 'status' });
+  const localizationNotice = element('p', { class: 'status', role: 'status', 'aria-atomic': 'true' });
   const form = element('form', { class: 'stack', novalidate: true, onsubmit: submit }, errors, controls, status);
   const editor = element('div', { class: 'stack quiz-editor' },
     element('div', { class: 'page-head' },
@@ -49,9 +51,12 @@ export function renderEditor({ quiz, save, onCancel, t }) {
     ), form,
   );
   let sending = false;
+  let readingLocalizations = false;
+  const initialLanguage = editingLanguage ?? state.language;
+  editor.editingLanguage = initialLanguage !== 'en' && Object.hasOwn(languages, initialLanguage) ? initialLanguage : 'none';
   editor.snapshot = () => structuredClone(state);
 
-  const translations = () => state.language === 'none' ? ['en'] : ['en', state.language];
+  const translations = () => editor.editingLanguage === 'none' ? ['en'] : ['en', editor.editingLanguage];
   const numbered = (prefix, number) => `${prefix} ${new Intl.NumberFormat(document.documentElement.lang).format(number)}`;
   const questionLabel = index => numbered(t('Question', 'ಪ್ರಶ್ನೆ', 'प्रश्न'), index + 1);
   const optionLabel = index => numbered(t('Option', 'ಆಯ್ಕೆ', 'विकल्प'), index + 1);
@@ -125,15 +130,82 @@ export function renderEditor({ quiz, save, onCancel, t }) {
     if (target) target.focus();
   }
 
+  function localizationError(message, error) {
+    localizationNotice.replaceChildren(message, ' ', element('span', { lang: 'en' }, error.message));
+  }
+
+  function downloadLocalization() {
+    const language = editor.editingLanguage;
+    if (language === 'none') return;
+    try {
+      const template = exportLocalizationTemplate(editor.snapshot(), language);
+      downloadFile(template, `quiz-${state.id ?? 'draft'}-${language}-localization.json`, 'application/json');
+      localizationNotice.textContent = t('Language template downloaded.', 'ಭಾಷೆಯ ಮಾದರಿಯನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಲಾಗಿದೆ.', 'भाषा टेम्पलेट डाउनलोड हो गया।');
+    } catch (error) {
+      localizationError(t('Could not download the language template.', 'ಭಾಷೆಯ ಮಾದರಿಯನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'भाषा टेम्पलेट डाउनलोड नहीं हो सका।'), error);
+    }
+  }
+
+  async function uploadLocalizations(event) {
+    const files = Array.from(event.currentTarget.files ?? []);
+    if (!files.length || readingLocalizations || sending) return;
+    readingLocalizations = true;
+    controls.disabled = true;
+    localizationNotice.textContent = t('Reading localization files…', 'ಅನುವಾದದ ಫೈಲ್‌ಗಳನ್ನು ಓದಲಾಗುತ್ತಿದೆ…', 'अनुवाद फ़ाइलें पढ़ी जा रही हैं…');
+    try {
+      const merged = await mergeLocalizationFiles(editor.snapshot(), files);
+      if (!editor.isConnected) return;
+      state = merged.quiz;
+      if (!merged.languages.includes(editor.editingLanguage) && merged.languages.length) {
+        editor.editingLanguage = merged.languages[0];
+      }
+      draw();
+      localizationNotice.replaceChildren(
+        t('Localization files loaded. Review and save the test to keep these translations.',
+          'ಅನುವಾದದ ಫೈಲ್‌ಗಳನ್ನು ಓದಲಾಗಿದೆ. ಅನುವಾದಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಪರೀಕ್ಷೆಯನ್ನು ಉಳಿಸಿ.',
+          'अनुवाद फ़ाइलें लोड हो गई हैं। अनुवाद रखने के लिए परीक्षा की समीक्षा करें और उसे सहेजें।'),
+        ...merged.languages.flatMap((language, index) => [index ? ', ' : ' ', element('span', { lang: language }, languages[language])]),
+      );
+    } catch (error) {
+      if (editor.isConnected) localizationError(t('Could not load the localization files.', 'ಅನುವಾದದ ಫೈಲ್‌ಗಳನ್ನು ಓದಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.', 'अनुवाद फ़ाइलें लोड नहीं हो सकीं।'), error);
+    } finally {
+      readingLocalizations = false;
+      controls.disabled = false;
+      if (editor.isConnected) focusControl('quiz-upload-localizations');
+    }
+  }
+
+  function localizationControls() {
+    const hintId = 'quiz-localization-instructions';
+    const picker = element('input', { type: 'file', accept: '.json,application/json', multiple: true, hidden: true, onchange: uploadLocalizations });
+    return element('div', { class: 'stack' },
+      element('p', { id: hintId, class: 'muted' }, t(
+        'Choose a regional language to download its template with English reference text. Fill in the translations and upload one JSON file per language. Blank translations leave existing text in place.',
+        'ಇಂಗ್ಲಿಷ್ ಮೂಲಪಠ್ಯವಿರುವ ಮಾದರಿಯನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಲು ಪ್ರಾದೇಶಿಕ ಭಾಷೆಯನ್ನು ಆರಿಸಿ. ಅನುವಾದಗಳನ್ನು ತುಂಬಿ ಮತ್ತು ಪ್ರತಿ ಭಾಷೆಗೆ ಒಂದು JSON ಫೈಲ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ. ಖಾಲಿ ಬಿಟ್ಟ ಅನುವಾದಗಳಿಂದ ಈಗಿರುವ ಪಠ್ಯ ಬದಲಾಗುವುದಿಲ್ಲ.',
+        'अंग्रेज़ी संदर्भ वाले टेम्पलेट को डाउनलोड करने के लिए एक क्षेत्रीय भाषा चुनें। अनुवाद भरें और प्रत्येक भाषा के लिए एक JSON फ़ाइल अपलोड करें। खाली अनुवाद मौजूदा पाठ को यथावत रखते हैं।')),
+      element('div', { class: 'row' },
+        button(t('Download language template', 'ಭಾಷೆಯ ಮಾದರಿಯನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ', 'भाषा टेम्पलेट डाउनलोड करें'), downloadLocalization,
+          { disabled: editor.editingLanguage === 'none', 'aria-describedby': hintId }),
+        button(t('Upload localization files', 'ಅನುವಾದದ ಫೈಲ್‌ಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ', 'अनुवाद फ़ाइलें अपलोड करें'), () => {
+          picker.value = '';
+          picker.click();
+        }, { id: 'quiz-upload-localizations', 'aria-describedby': hintId }),
+        picker,
+      ),
+      localizationNotice,
+    );
+  }
+
   function draw(focusId, announcement) {
     clearErrors();
     controls.replaceChildren(
       element('section', { class: 'panel stack', 'aria-labelledby': 'quiz-details' },
         element('h2', { id: 'quiz-details' }, t('Test details', 'ಪರೀಕ್ಷೆಯ ವಿವರಗಳು', 'परीक्षा का विवरण')),
-        field(t('Additional language', 'ಹೆಚ್ಚುವರಿ ಭಾಷೆ', 'अतिरिक्त भाषा'), select('quiz-language', [
-          ['none', t('English only', 'ಇಂಗ್ಲಿಷ್ ಮಾತ್ರ', 'केवल अंग्रेज़ी')], ...additionalLanguages,
-        ], state.language, value => { state.language = value; draw('quiz-language'); }),
+        field(t('Language to edit', 'ಸಂಪಾದಿಸುವ ಭಾಷೆ', 'संपादित करने की भाषा'), select('quiz-language', [
+          ['none', t('English', 'ಇಂಗ್ಲಿಷ್', 'अंग्रेज़ी')], ...additionalLanguages,
+        ], editor.editingLanguage, value => { editor.editingLanguage = value; draw('quiz-language'); }),
         t('Optional translations fall back to English when left blank.', 'ಅನುವಾದ ನೀಡದಿದ್ದರೆ ಇಂಗ್ಲಿಷ್ ಪಠ್ಯ ಕಾಣಿಸುತ್ತದೆ.', 'अनुवाद खाली छोड़ने पर अंग्रेज़ी दिखाई देगी।')),
+        localizationControls(),
         ...localizedFields('quiz-title', t('Test title', 'ಪರೀಕ್ಷೆಯ ಶೀರ್ಷಿಕೆ', 'परीक्षा का शीर्षक'), state.title, { max: 160, required: true }),
         ...localizedFields('quiz-description', t('Description', 'ವಿವರಣೆ', 'विवरण'), state.description, { max: 4000, multiline: true, rows: 3 }),
         element('div', { class: 'fields' },
@@ -324,7 +396,17 @@ export function renderEditor({ quiz, save, onCancel, t }) {
   function payload() {
     const result = editor.snapshot();
     result.duration_minutes = QUIZ_DURATION_MINUTES;
-    const trimLocalized = values => Object.fromEntries(translations().map(lang => [lang, values[lang]?.trim() ?? '']));
+    const availableLanguages = new Set();
+    function trimLocalized(values) {
+      const localized = { en: values.en?.trim() ?? '' };
+      for (const [language] of additionalLanguages) {
+        const text = values[language]?.trim();
+        if (!text) continue;
+        localized[language] = text;
+        availableLanguages.add(language);
+      }
+      return localized;
+    }
     result.title = trimLocalized(result.title);
     result.description = trimLocalized(result.description);
     for (const question of result.questions) {
@@ -333,12 +415,15 @@ export function renderEditor({ quiz, save, onCancel, t }) {
       for (const option of question.options) option.label = trimLocalized(option.label);
       if (!choiceTypes.has(question.type)) question.correct = [...new Set(question.correct.map(answer => answer.trim()).filter(Boolean))];
     }
+    for (const language of availableLanguages) result.title[language] ??= '';
+    result.language = [state.language, editor.editingLanguage].find(language => availableLanguages.has(language))
+      ?? availableLanguages.values().next().value ?? 'none';
     return result;
   }
 
   async function submit(event) {
     event.preventDefault();
-    if (sending) return;
+    if (sending || readingLocalizations) return;
     clearErrors();
     const issues = validate();
     if (issues.length) {
